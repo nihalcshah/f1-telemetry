@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>F1 Telemetry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #080808;
+      --bg1: #0f0f0f;
+      --bg2: #141414;
+      --bg3: #1a1a1a;
+      --border: #1f1f1f;
+      --border2: #2a2a2a;
+      --text: #f0f0f0;
+      --text2: #888;
+      --text3: #444;
+      --red: #E8002D;
+      --red-dim: rgba(232,0,45,0.12);
+      --cyan: #00D2FF;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --purple: #b847f5;
+    }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font-family: 'Geist', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ─── TOP BAR ─── */
+    .topbar {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      padding: 0 1.25rem;
+      gap: 1rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8,8,8,0.95);
+      backdrop-filter: blur(10px);
+      flex-shrink: 0;
+      z-index: 50;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.78rem; font-weight: 700;
+      letter-spacing: 0.2em; color: var(--text);
+      white-space: nowrap;
+    }
+    .logo-bar { width: 18px; height: 3px; background: var(--red); border-radius: 1px; }
+    .sep { width: 1px; height: 24px; background: var(--border2); flex-shrink: 0; }
+
+    .ctrl-group {
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .ctrl-label {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.6rem; font-weight: 600;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--text3);
+      white-space: nowrap;
+    }
+    select {
+      background: var(--bg2);
+      border: 1px solid var(--border2);
+      border-radius: 5px;
+      color: var(--text);
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.72rem;
+      padding: 0.3rem 0.6rem;
+      cursor: pointer;
+      outline: none;
+      max-width: 180px;
+    }
+    select:focus { border-color: var(--red); }
+    select option { background: #1a1a1a; }
+
+    .driver-a-sel { border-color: rgba(232,0,45,0.4) !important; }
+    .driver-b-sel { border-color: rgba(0,210,255,0.4) !important; }
+
+    .btn {
+      display: flex; align-items: center; gap: 0.4rem;
+      background: var(--bg3); border: 1px solid var(--border2);
+      border-radius: 5px; padding: 0.3rem 0.75rem;
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.68rem; font-weight: 600;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--text2); cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { border-color: #444; color: var(--text); }
+    .btn.red { background: var(--red-dim); border-color: rgba(232,0,45,0.4); color: var(--red); }
+    .btn.red:hover { background: rgba(232,0,45,0.2); border-color: var(--red); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .spacer { flex: 1; }
+
+    .race-label {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.7rem; color: var(--text2);
+      white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; max-width: 200px;
+    }
+    .race-label strong { color: var(--text); }
+
+    /* ─── MAIN LAYOUT ─── */
+    .app {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      grid-template-rows: 1fr;
+      overflow: hidden;
+    }
+
+    /* ─── CIRCUIT PANEL ─── */
+    .circuit-panel {
+      position: relative;
+      background: var(--bg);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #circuit {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    /* Overlay stats on circuit */
+    .circuit-overlay {
+      position: absolute;
+      top: 1rem; left: 1rem;
+      display: flex; flex-direction: column; gap: 0.5rem;
+      pointer-events: none;
+    }
+    .overlay-stat {
+      background: rgba(8,8,8,0.8);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      padding: 0.4rem 0.65rem;
+      font-family: 'Geist Mono', monospace;
+    }
+    .overlay-stat-label {
+      font-size: 0.52rem; font-weight: 600;
+      letter-spacing: 0.15em; text-transform: uppercase;
+      color: var(--text3); margin-bottom: 0.15rem;
+    }
+    .overlay-stat-val {
+      font-size: 0.9rem; font-weight: 700;
+      color: var(--text); line-height: 1;
+    }
+    .overlay-stat-val.a { color: var(--red); }
+    .overlay-stat-val.b { color: var(--cyan); }
+    .overlay-stat-val.delta.ahead { color: var(--green); }
+    .overlay-stat-val.delta.behind { color: var(--red); }
+
+    /* Speed legend */
+    .speed-legend {
+      position: absolute;
+      bottom: 1rem; left: 1rem;
+      display: flex; align-items: center; gap: 0.5rem;
+      pointer-events: none;
+      background: rgba(8,8,8,0.8);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      padding: 0.4rem 0.65rem;
+    }
+    .speed-legend-bar {
+      width: 80px; height: 6px;
+      border-radius: 3px;
+      background: linear-gradient(to right, #1a237e, #00BCD4, #4CAF50, #FFC107, #E8002D);
+    }
+    .speed-legend-label {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.58rem; color: var(--text3);
+      letter-spacing: 0.05em;
+    }
+
+    /* Mode toggle */
+    .mode-toggle {
+      position: absolute;
+      bottom: 1rem; right: 1rem;
+      display: flex;
+      background: rgba(8,8,8,0.8);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .mode-btn {
+      padding: 0.35rem 0.6rem;
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.6rem; font-weight: 600;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--text3); cursor: pointer;
+      transition: all 0.15s; border: none;
+      background: transparent;
+    }
+    .mode-btn.active { background: var(--bg3); color: var(--text); }
+
+    /* Replay progress bar */
+    .replay-bar {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--border);
+    }
+    .replay-fill {
+      height: 100%; width: 0;
+      background: var(--red);
+      transition: none;
+    }
+
+    /* Loading/empty state overlay */
+    .circuit-loading {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 1rem;
+      background: var(--bg);
+      z-index: 10;
+    }
+    .circuit-loading.hidden { display: none; }
+    .loading-text {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.72rem; font-weight: 500;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--text2);
+    }
+    .loading-bar {
+      width: 200px; height: 2px;
+      background: var(--border2);
+      border-radius: 1px;
+      overflow: hidden;
+      position: relative;
+    }
+    .loading-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, transparent, var(--red), transparent);
+      background-size: 200% 100%;
+      animation: sweep 1.5s infinite;
+    }
+    @keyframes sweep {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(200%); }
+    }
+
+    /* ─── RIGHT PANEL ─── */
+    .right-panel {
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg1);
+    }
+
+    .panel-section {
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .panel-section-header {
+      display: flex; align-items: center;
+      padding: 0.6rem 0.85rem;
+      gap: 0.5rem;
+    }
+    .panel-section-title {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.58rem; font-weight: 600;
+      letter-spacing: 0.15em; text-transform: uppercase;
+      color: var(--text3);
+    }
+    .panel-section-body { padding: 0 0.85rem 0.75rem; }
+
+    /* Lap time comparison */
+    .laptime-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.3rem 0;
+    }
+    .laptime-driver {
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .driver-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .laptime-driver-name {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.68rem; font-weight: 600; color: var(--text);
+    }
+    .laptime-time {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.9rem; font-weight: 700;
+      color: var(--text); letter-spacing: 0.02em;
+    }
+    .laptime-time.fastest { color: var(--purple); }
+    .laptime-delta {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.7rem; font-weight: 600; color: var(--text3);
+    }
+    .laptime-delta.behind { color: var(--red); }
+    .laptime-delta.ahead { color: var(--green); }
+
+    /* Sector bars */
+    .sector-grid {
+      display: grid;
+      grid-template-columns: auto 1fr 1fr 1fr;
+      gap: 0.25rem 0.5rem;
+      align-items: center;
+      margin-top: 0.25rem;
+    }
+    .sector-grid-header {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.55rem; font-weight: 600;
+      letter-spacing: 0.1em; color: var(--text3);
+      text-align: center; text-transform: uppercase;
+    }
+    .sector-val {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.72rem; font-weight: 600;
+      text-align: center; padding: 0.2rem 0.3rem;
+      border-radius: 4px;
+    }
+    .sector-val.win { background: rgba(34,197,94,0.15); color: var(--green); }
+    .sector-val.lose { background: rgba(255,255,255,0.04); color: var(--text2); }
+    .sector-val.empty { color: var(--text3); }
+
+    /* Telemetry charts */
+    .charts-scroll {
+      flex: 1; overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .charts-scroll::-webkit-scrollbar { width: 4px; }
+    .charts-scroll::-webkit-scrollbar-thumb { background: #2a2a2a; }
+
+    .chart-block {
+      border-bottom: 1px solid var(--border);
+      padding: 0.6rem 0.85rem 0.5rem;
+    }
+    .chart-block-label {
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.58rem; font-weight: 600;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--text3); margin-bottom: 0.35rem;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .chart-val-live {
+      font-size: 0.72rem; font-weight: 700; color: var(--text);
+    }
+    canvas.chart {
+      width: 100%; height: 60px; display: block;
+      border-radius: 4px;
+    }
+    canvas.chart-lg {
+      width: 100%; height: 80px; display: block;
+      border-radius: 4px;
+    }
+
+    /* Hover tooltip */
+    #tooltip {
+      position: fixed;
+      display: none;
+      z-index: 200;
+      pointer-events: none;
+      background: rgba(10,10,10,0.95);
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      padding: 0.6rem 0.85rem;
+      min-width: 120px;
+    }
+    .tt-speed {
+      font-family: 'Geist Mono', monospace;
+      font-size: 1.4rem; font-weight: 700; color: var(--text);
+      line-height: 1;
+    }
+    .tt-speed span { font-size: 0.65rem; color: var(--text3); font-weight: 400; }
+    .tt-row {
+      display: flex; justify-content: space-between; gap: 1rem;
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.65rem; margin-top: 0.2rem;
+    }
+    .tt-row span:first-child { color: var(--text3); }
+    .tt-row span:last-child { color: var(--text2); font-weight: 600; }
+    .tt-drs {
+      margin-top: 0.3rem;
+      display: inline-block;
+      background: rgba(34,197,94,0.15);
+      color: var(--green); border: 1px solid rgba(34,197,94,0.3);
+      border-radius: 4px; padding: 0.15rem 0.4rem;
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.58rem; font-weight: 700; letter-spacing: 0.1em;
+    }
+
+    /* Empty/placeholder chart */
+    .chart-empty {
+      width: 100%; height: 60px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.6rem; color: var(--text3);
+      background: var(--bg2); border-radius: 4px;
+    }
+
+    /* scroll reset */
+    .charts-scroll::-webkit-scrollbar-track { background: transparent; }
+  </style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<header class="topbar">
+  <div class="logo">
+    <div class="logo-bar"></div>
+    TELEMETRY
+  </div>
+  <div class="sep"></div>
+
+  <div class="ctrl-group">
+    <span class="ctrl-label">Year</span>
+    <select id="year-sel">
+      <option value="2026">2026</option>
+      <option value="2025" selected>2025</option>
+      <option value="2024">2024</option>
+      <option value="2023">2023</option>
+      <option value="2022">2022</option>
+    </select>
+  </div>
+
+  <div class="ctrl-group">
+    <span class="ctrl-label">Race</span>
+    <select id="session-sel">
+      <option value="">Loading sessions…</option>
+    </select>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="ctrl-group">
+    <span class="ctrl-label" style="color:rgba(232,0,45,0.7)">A</span>
+    <select id="driver-a-sel" class="driver-a-sel" disabled>
+      <option value="">─</option>
+    </select>
+  </div>
+
+  <div class="ctrl-group">
+    <span class="ctrl-label" style="color:rgba(0,210,255,0.7)">B</span>
+    <select id="driver-b-sel" class="driver-b-sel" disabled>
+      <option value="">─</option>
+    </select>
+  </div>
+
+  <div class="sep"></div>
+
+  <button class="btn red" id="replay-btn" disabled>
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+      <polygon points="2,1 9,5 2,9"/>
+    </svg>
+    Replay
+  </button>
+
+  <div class="spacer"></div>
+
+  <div class="race-label" id="race-label">—</div>
+</header>
+
+<!-- MAIN -->
+<div class="app">
+
+  <!-- CIRCUIT PANEL -->
+  <div class="circuit-panel" id="circuit-panel">
+    <canvas id="circuit"></canvas>
+
+    <!-- Driver legend overlay -->
+    <div class="circuit-overlay" id="circuit-overlay" style="display:none">
+      <div class="overlay-stat" id="ov-a-block">
+        <div class="overlay-stat-label">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#E8002D;margin-right:5px;vertical-align:middle"></span>
+          <span id="ov-name-a">Driver A</span> — fastest lap
+        </div>
+        <div class="overlay-stat-val a" id="ov-lap-a">—</div>
+      </div>
+      <div class="overlay-stat" id="ov-b-block" style="display:none">
+        <div class="overlay-stat-label">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00D2FF;margin-right:5px;vertical-align:middle"></span>
+          <span id="ov-name-b">Driver B</span> — fastest lap
+        </div>
+        <div class="overlay-stat-val b" id="ov-lap-b">
+          <span id="ov-lap-b-loading" style="color:var(--text3);font-size:0.7rem">Loading…</span>
+        </div>
+      </div>
+      <div class="overlay-stat" id="ov-delta-block" style="display:none">
+        <div class="overlay-stat-label">Δ Gap</div>
+        <div class="overlay-stat-val delta" id="ov-delta">—</div>
+      </div>
+    </div>
+
+    <!-- Speed legend -->
+    <div class="speed-legend">
+      <span class="speed-legend-label">0</span>
+      <div class="speed-legend-bar"></div>
+      <span class="speed-legend-label">320+ km/h</span>
+      <div style="width:1px;height:14px;background:var(--border2);margin:0 6px"></div>
+      <span style="display:inline-flex;align-items:center;gap:4px;font-family:'Geist Mono',monospace;font-size:0.58rem;color:#E8002D">
+        <span style="width:18px;height:3px;background:#E8002D;border-radius:2px;display:inline-block"></span>A
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:4px;font-family:'Geist Mono',monospace;font-size:0.58rem;color:#00D2FF;margin-left:6px">
+        <span style="width:18px;height:3px;background:#00D2FF;border-radius:2px;display:inline-block"></span>B
+      </span>
+      <div style="width:1px;height:14px;background:var(--border2);margin:0 6px"></div>
+      <span class="speed-legend-label" style="font-style:italic">hover circuit to inspect</span>
+    </div>
+
+    <!-- Mode toggle -->
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="mode-speed" onclick="setMode('speed')">Speed</button>
+      <button class="mode-btn" id="mode-throttle" onclick="setMode('throttle')">Throttle</button>
+      <button class="mode-btn" id="mode-brake" onclick="setMode('brake')">Brake</button>
+      <button class="mode-btn" id="mode-gear" onclick="setMode('gear')">Gear</button>
+    </div>
+
+    <div class="replay-bar"><div class="replay-fill" id="replay-fill"></div></div>
+
+    <!-- Loading overlay -->
+    <div class="circuit-loading" id="circuit-loading">
+      <div class="loading-text" id="loading-text">Fetching sessions…</div>
+      <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+
+    <!-- Lap time comparison -->
+    <div class="panel-section">
+      <div class="panel-section-header">
+        <div class="panel-section-title">Fastest Lap Comparison</div>
+      </div>
+      <div class="panel-section-body" id="laptime-section">
+        <div style="font-family:'Geist Mono',monospace;font-size:0.62rem;color:var(--text3)">Select drivers to compare</div>
+      </div>
+    </div>
+
+    <!-- Sector comparison -->
+    <div class="panel-section" id="sector-section" style="display:none">
+      <div class="panel-section-header">
+        <div class="panel-section-title">Sector Times</div>
+      </div>
+      <div class="panel-section-body">
+        <div class="sector-grid" id="sector-grid"></div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-scroll">
+
+      <div class="chart-block">
+        <div class="chart-block-label">
+          Speed (km/h)
+          <span class="chart-val-live" id="live-speed">—</span>
+        </div>
+        <canvas class="chart chart-lg" id="chart-speed"></canvas>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-block-label">
+          Throttle %
+          <span class="chart-val-live" id="live-throttle">—</span>
+        </div>
+        <canvas class="chart" id="chart-throttle"></canvas>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-block-label">
+          Brake
+          <span class="chart-val-live" id="live-brake">—</span>
+        </div>
+        <canvas class="chart" id="chart-brake"></canvas>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-block-label">
+          Gear
+          <span class="chart-val-live" id="live-gear">—</span>
+        </div>
+        <canvas class="chart" id="chart-gear"></canvas>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-block-label">
+          DRS
+          <span class="chart-val-live" id="live-drs">—</span>
+        </div>
+        <canvas class="chart" id="chart-drs"></canvas>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- HOVER TOOLTIP -->
+<div id="tooltip"></div>
+
+<script>
+// ─── CONSTANTS ────────────────────────────────────────────────────────────────
+
+const API = 'https://api.openf1.org/v1';
+
+const TEAM_COLORS = {
+  'Red Bull Racing': '#3671C6',
+  'Ferrari': '#E8002D',
+  'Mercedes': '#27F4D2',
+  'McLaren': '#FF8000',
+  'Aston Martin': '#358C75',
+  'Alpine': '#FF87BC',
+  'Williams': '#64C4FF',
+  'Haas F1 Team': '#B6BABD',
+  'Haas': '#B6BABD',
+  'Kick Sauber': '#52E252',
+  'Sauber': '#52E252',
+  'RB': '#6692FF',
+  'Racing Bulls': '#6692FF',
+  'VCARB': '#6692FF',
+};
+
+function getTeamColor(teamName) {
+  if (!teamName) return '#888';
+  for (const [k, v] of Object.entries(TEAM_COLORS)) {
+    if (teamName.includes(k) || k.includes(teamName)) return v;
+  }
+  return '#888';
+}
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+
+const S = {
+  sessions: [],
+  sessionKey: null,
+  sessionName: '',
+  drivers: [],
+  driverNumA: null,
+  driverNumB: null,
+  lapA: null,    // merged [{x, y, speed, throttle, brake, gear, drs, date}]
+  lapB: null,
+  lapMetaA: null, // {lap_duration, s1, s2, s3}
+  lapMetaB: null,
+  hoverIdx: null,
+  replayProgress: 0,
+  replayPlaying: false,
+  mode: 'speed',   // speed | throttle | brake | gear
+  circuitTransform: null,
+};
+
+// ─── UTILS ────────────────────────────────────────────────────────────────────
+
+async function fetchJ(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+function fmtLap(sec) {
+  if (!sec) return '—';
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${s.toFixed(3).padStart(6, '0')}`;
+}
+
+function fmtSec(sec) {
+  if (!sec) return '—';
+  return sec.toFixed(3) + 's';
+}
+
+function toApiDate(d) {
+  // OpenF1 expects: 2023-09-16T13:03:35.200 (no Z, with ms)
+  return d.toISOString().replace('Z', '').replace(/(\.\d{3})$/, '$1');
+}
+
+function speedToColor(speed, mode, point) {
+  if (mode === 'throttle') {
+    const t = Math.min((point?.throttle ?? 0) / 100, 1);
+    return lerpColor([40, 40, 40], [34, 197, 94], t);
+  }
+  if (mode === 'brake') {
+    const on = (point?.brake ?? 0) > 0;
+    return on ? '#f59e0b' : '#1a1a1a';
+  }
+  if (mode === 'gear') {
+    const g = Math.min((point?.gear ?? 0) / 8, 1);
+    return lerpColor([26, 35, 126], [232, 0, 45], g);
+  }
+  // speed gradient
+  const t = Math.min(speed / 310, 1);
+  const stops = [
+    [0,    [26,  35,  126]],
+    [0.25, [0,   188, 212]],
+    [0.5,  [76,  175, 80]],
+    [0.75, [255, 193, 7]],
+    [1.0,  [232, 0,   45]],
+  ];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [t0, c0] = stops[i], [t1, c1] = stops[i + 1];
+    if (t >= t0 && t <= t1) {
+      const f = (t - t0) / (t1 - t0);
+      return `rgb(${lerpC(c0, c1, f).join(',')})`;
+    }
+  }
+  return '#E8002D';
+}
+
+function lerpColor(c0, c1, t) {
+  return `rgb(${Math.round(c0[0]+(c1[0]-c0[0])*t)},${Math.round(c0[1]+(c1[1]-c0[1])*t)},${Math.round(c0[2]+(c1[2]-c0[2])*t)})`;
+}
+
+function lerpC(c0, c1, t) {
+  return [
+    Math.round(c0[0] + (c1[0] - c0[0]) * t),
+    Math.round(c0[1] + (c1[1] - c0[1]) * t),
+    Math.round(c0[2] + (c1[2] - c0[2]) * t),
+  ];
+}
+
+// ─── API ─────────────────────────────────────────────────────────────────────
+
+async function apiGet(endpoint, params = {}) {
+  let url = `${API}${endpoint}`;
+  const qs = Object.entries(params)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+  if (qs) url += '?' + qs;
+  return fetchJ(url);
+}
+
+// For date range filtering (needs raw > < operators)
+async function apiGetRange(endpoint, sessionKey, driverNum, start, end) {
+  // OpenF1 accepts comparison operators in query param names.
+  // Use URLSearchParams for base params, then append date filters raw.
+  const base = `${API}${endpoint}?session_key=${sessionKey}&driver_number=${driverNum}`;
+  const url = `${base}&date>=${start}&date<=${end}`;
+  console.log('[OpenF1 GET]', url);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${endpoint}`);
+  const data = await res.json();
+  console.log(`[OpenF1 RESP] ${endpoint} → ${data.length} records`);
+  return data;
+}
+
+function mergeLocCar(locations, carData) {
+  locations.sort((a, b) => new Date(a.date) - new Date(b.date));
+  carData.sort((a, b) => new Date(a.date) - new Date(b.date));
+  let ci = 0;
+  return locations.map(loc => {
+    const lt = new Date(loc.date).getTime();
+    while (ci < carData.length - 1) {
+      const curr = Math.abs(new Date(carData[ci].date).getTime() - lt);
+      const next = Math.abs(new Date(carData[ci + 1].date).getTime() - lt);
+      if (next < curr) ci++; else break;
+    }
+    const cd = carData[ci] || {};
+    return {
+      date: loc.date, x: loc.x, y: loc.y,
+      speed: cd.speed || 0, throttle: cd.throttle || 0,
+      brake: cd.brake || 0, gear: cd.n_gear || 0, drs: cd.drs || 0,
+    };
+  });
+}
+
+// ─── DATA LOADING ────────────────────────────────────────────────────────────
+
+async function loadYear(year) {
+  S.lapA = S.lapB = S.lapMetaA = S.lapMetaB = null;
+  S.hoverIdx = null;
+  setLoading(`Fetching ${year} sessions…`);
+  try {
+    let sessions = await apiGet('/sessions', { session_type: 'Race', year });
+    if (!sessions.length) {
+      showCircuitError(`No race sessions found for ${year}.`);
+      return;
+    }
+
+    const now = new Date();
+    const completed = sessions
+      .filter(s => s.date_end && new Date(s.date_end) < now)
+      .sort((a, b) => new Date(a.date_start) - new Date(b.date_start));
+
+    if (!completed.length) {
+      showCircuitError(`No completed races yet in ${year}.`);
+      return;
+    }
+
+    S.sessions = completed;
+    renderSessionSelect();
+    await selectSession(completed[completed.length - 1].session_key);
+  } catch (err) {
+    showCircuitError('Failed to load sessions.\n' + err.message);
+    console.error(err);
+  }
+}
+
+async function init() {
+  const year = parseInt(document.getElementById('year-sel').value);
+  await loadYear(year);
+}
+
+async function selectSession(sessionKey) {
+  S.sessionKey = sessionKey;
+  S.lapA = S.lapB = S.lapMetaA = S.lapMetaB = null;
+  S.hoverIdx = null;
+
+  const sess = S.sessions.find(s => s.session_key === sessionKey);
+  S.sessionName = sess ? `${sess.country_name} GP — ${sess.year}` : '';
+  document.getElementById('race-label').innerHTML = S.sessionName
+    ? `<strong>${sess.country_name} GP</strong> &nbsp;${sess.year}`
+    : '—';
+
+  setLoading('Fetching drivers…');
+
+  const [drivers, results] = await Promise.all([
+    apiGet('/drivers', { session_key: sessionKey }),
+    // Get final positions
+    apiGet('/position', { session_key: sessionKey }),
+  ]);
+
+  S.drivers = drivers.sort((a, b) => a.driver_number - b.driver_number);
+
+  // Find final positions for each driver (last position record)
+  const finalPos = {};
+  for (const p of results) {
+    const dn = p.driver_number;
+    if (!finalPos[dn] || new Date(p.date) > new Date(finalPos[dn].date)) {
+      finalPos[dn] = p;
+    }
+  }
+  // Sort drivers by final position
+  S.drivers.sort((a, b) => {
+    const pa = finalPos[a.driver_number]?.position ?? 99;
+    const pb = finalPos[b.driver_number]?.position ?? 99;
+    return pa - pb;
+  });
+
+  renderDriverSelects();
+
+  // Auto-select P1 and P2
+  const top = S.drivers.slice(0, 2);
+  if (top[0]) {
+    document.getElementById('driver-a-sel').value = top[0].driver_number;
+    S.driverNumA = top[0].driver_number;
+  }
+  if (top[1]) {
+    document.getElementById('driver-b-sel').value = top[1].driver_number;
+    S.driverNumB = top[1].driver_number;
+  }
+
+  await loadBothDrivers();
+}
+
+async function loadBothDrivers() {
+  S.lapA = S.lapB = S.lapMetaA = S.lapMetaB = null;
+  S.hoverIdx = null;
+  resetCharts();
+
+  // Sequential — parallel requests to OpenF1 often hit rate limits
+  if (S.driverNumA) await loadDriverLap(S.driverNumA, 'A');
+  if (S.driverNumB) await loadDriverLap(S.driverNumB, 'B');
+
+  renderAll();
+  hideLoading();
+  document.getElementById('replay-btn').disabled = !S.lapA;
+  document.getElementById('circuit-overlay').style.display = S.lapA ? '' : 'none';
+}
+
+async function loadDriverLap(driverNum, slot) {
+  setLoading(`Loading ${slot === 'A' ? 'Driver A' : 'Driver B'} telemetry…`);
+  try {
+    const laps = await apiGet('/laps', { session_key: S.sessionKey, driver_number: driverNum });
+    console.log(`[laps] driver=${driverNum} total=${laps.length}`);
+    const valid = laps.filter(l => l.lap_duration && l.lap_duration > 30 && !l.is_pit_out_lap);
+    if (!valid.length) {
+      console.warn(`No valid laps for driver ${driverNum}`);
+      if (slot === 'A') showCircuitError('No valid lap data found for this driver.');
+      return;
+    }
+    const fastest = valid.sort((a, b) => a.lap_duration - b.lap_duration)[0];
+    console.log(`[fastest] driver=${driverNum} lap=${fastest.lap_number} duration=${fastest.lap_duration}s date_start=${fastest.date_start}`);
+
+    // Give a generous ±15s buffer around the lap
+    const start = new Date(new Date(fastest.date_start).getTime() - 2000);
+    const end   = new Date(new Date(fastest.date_start).getTime() + (fastest.lap_duration + 15) * 1000);
+    const startStr = toApiDate(start), endStr = toApiDate(end);
+
+    const [locations, carData] = await Promise.all([
+      apiGetRange('/location', S.sessionKey, driverNum, startStr, endStr),
+      apiGetRange('/car_data', S.sessionKey, driverNum, startStr, endStr),
+    ]);
+
+    if (!locations.length) {
+      console.warn(`Location data empty for driver ${driverNum} — trying full-session fallback…`);
+      // Fallback: fetch all location for the session without date filter
+      const allLoc = await fetchJ(`${API}/location?session_key=${S.sessionKey}&driver_number=${driverNum}`);
+      console.log(`[fallback] got ${allLoc.length} total location records`);
+      if (!allLoc.length) {
+        if (slot === 'A') showCircuitError('No GPS location data for this session.\nTry an older race (2023–2024).');
+        return;
+      }
+      // Take the slice that matches the fastest lap by timestamp
+      const lapStart = new Date(fastest.date_start).getTime();
+      const lapEnd   = lapStart + fastest.lap_duration * 1000 + 5000;
+      const filtered = allLoc.filter(l => {
+        const t = new Date(l.date).getTime();
+        return t >= lapStart - 2000 && t <= lapEnd;
+      });
+      console.log(`[fallback slice] ${filtered.length} points for lap ${fastest.lap_number}`);
+      const useLoc = filtered.length > 10 ? filtered : allLoc.slice(-400);
+
+      // Also fallback car_data
+      const allCar = carData.length ? carData
+        : await fetchJ(`${API}/car_data?session_key=${S.sessionKey}&driver_number=${driverNum}`).catch(() => []);
+      const merged = mergeLocCar(useLoc, allCar);
+      const meta = { lap_duration: fastest.lap_duration, s1: fastest.duration_sector_1, s2: fastest.duration_sector_2, s3: fastest.duration_sector_3 };
+      if (slot === 'A') { S.lapA = merged; S.lapMetaA = meta; }
+      else              { S.lapB = merged; S.lapMetaB = meta; }
+      return;
+    }
+
+    const merged = mergeLocCar(locations, carData);
+    const meta = {
+      lap_duration: fastest.lap_duration,
+      s1: fastest.duration_sector_1,
+      s2: fastest.duration_sector_2,
+      s3: fastest.duration_sector_3,
+    };
+    if (slot === 'A') { S.lapA = merged; S.lapMetaA = meta; }
+    else              { S.lapB = merged; S.lapMetaB = meta; }
+  } catch (err) {
+    console.error(`[loadDriverLap] driver=${driverNum}:`, err);
+    if (slot === 'A') showCircuitError('Error loading telemetry: ' + err.message);
+  }
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+
+function renderAll() {
+  renderCircuit();
+  renderCharts();
+  renderLapComparison();
+  renderSectors();
+}
+
+// ─── CIRCUIT CANVAS ───────────────────────────────────────────────────────────
+
+function computeTransform(data, W, H) {
+  const xs = data.map(d => d.x), ys = data.map(d => d.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const pad = 50;
+  const sx = (W - 2 * pad) / (maxX - minX);
+  const sy = (H - 2 * pad) / (maxY - minY);
+  const scale = Math.min(sx, sy);
+  const cx = (W - (maxX - minX) * scale) / 2;
+  const cy = (H - (maxY - minY) * scale) / 2;
+  const toC = (x, y) => [cx + (x - minX) * scale, cy + (maxY - y) * scale];
+  return { minX, maxX, minY, maxY, scale, cx, cy, toC };
+}
+
+function drawTrackLayer(ctx, data, tf, width, opacity = 1) {
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#1e1e1e';
+  ctx.beginPath();
+  data.forEach((p, i) => {
+    const [x, y] = tf.toC(p.x, p.y);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawColorLine(ctx, data, tf, width, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  for (let i = 1; i < data.length; i++) {
+    const p = data[i];
+    const color = speedToColor(p.speed, S.mode, p);
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    const [ax, ay] = tf.toC(data[i - 1].x, data[i - 1].y);
+    const [bx, by] = tf.toC(p.x, p.y);
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function renderCircuit(skipReplay) {
+  const canvas = document.getElementById('circuit');
+  const panel = document.getElementById('circuit-panel');
+  const W = panel.clientWidth, H = panel.clientHeight;
+
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
+
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  if (!S.lapA) return;
+
+  // Compute transform from all available data
+  const allData = [...S.lapA, ...(S.lapB || [])];
+  const tf = computeTransform(allData, W, H);
+  S.circuitTransform = tf;
+
+  // Base gray track (wide)
+  drawTrackLayer(ctx, S.lapA, tf, 14);
+
+  // Driver B — cyan dashed outline on top of A so both are always visible
+  if (S.lapB) {
+    drawTrackLayer(ctx, S.lapB, tf, 14);
+    // Draw B as a solid cyan line slightly thinner than A
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#00D2FF';
+    ctx.shadowColor = '#00D2FF';
+    ctx.shadowBlur = 6;
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    S.lapB.forEach((p, i) => {
+      const [x, y] = tf.toC(p.x, p.y);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Driver A — speed-colored, drawn on top
+  drawColorLine(ctx, S.lapA, tf, S.lapB ? 5 : 8);
+
+  // Hover highlight
+  if (S.hoverIdx !== null && S.hoverIdx < S.lapA.length) {
+    const p = S.lapA[S.hoverIdx];
+    const [hx, hy] = tf.toC(p.x, p.y);
+    ctx.beginPath();
+    ctx.arc(hx, hy, 9, 0, 2 * Math.PI);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fill();
+    ctx.strokeStyle = '#E8002D';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Also show driver B position at same progress ratio
+    if (S.lapB) {
+      const ratio = S.hoverIdx / (S.lapA.length - 1);
+      const bidx = Math.round(ratio * (S.lapB.length - 1));
+      const bp = S.lapB[bidx];
+      const [bx, by] = tf.toC(bp.x, bp.y);
+      ctx.beginPath();
+      ctx.arc(bx, by, 7, 0, 2 * Math.PI);
+      ctx.fillStyle = 'rgba(0,210,255,0.8)';
+      ctx.fill();
+    }
+  }
+
+  // Start/finish line
+  if (S.lapA.length > 10) {
+    const sp = S.lapA[0];
+    const [sx, sy] = tf.toC(sp.x, sp.y);
+    ctx.beginPath();
+    ctx.arc(sx, sy, 6, 0, 2 * Math.PI);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.strokeStyle = '#E8002D';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Replay car
+  if (!skipReplay && S.replayProgress > 0) {
+    const idx = Math.min(
+      Math.floor(S.replayProgress * (S.lapA.length - 1)),
+      S.lapA.length - 1
+    );
+    const trailLen = 40;
+    for (let i = Math.max(0, idx - trailLen); i < idx; i++) {
+      const alpha = ((i - (idx - trailLen)) / trailLen) * 0.5;
+      const tp = S.lapA[i];
+      const [tx, ty] = tf.toC(tp.x, tp.y);
+      ctx.beginPath();
+      ctx.arc(tx, ty, 3, 0, 2 * Math.PI);
+      ctx.fillStyle = `rgba(232,0,45,${alpha})`;
+      ctx.fill();
+    }
+    const cp = S.lapA[idx];
+    const [rx, ry] = tf.toC(cp.x, cp.y);
+    ctx.beginPath();
+    ctx.arc(rx, ry, 9, 0, 2 * Math.PI);
+    ctx.fillStyle = '#E8002D';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+
+  // Overlay stats update
+  const dA = S.drivers.find(d => d.driver_number == S.driverNumA);
+  const dB = S.drivers.find(d => d.driver_number == S.driverNumB);
+  if (dA) document.getElementById('ov-name-a').textContent = dA.name_acronym || 'Driver A';
+  if (dB) {
+    document.getElementById('ov-name-b').textContent = dB.name_acronym || 'Driver B';
+    document.getElementById('ov-b-block').style.display = '';
+  }
+
+  if (S.lapMetaA) {
+    document.getElementById('ov-lap-a').textContent = fmtLap(S.lapMetaA.lap_duration);
+  }
+  if (S.lapMetaB) {
+    document.getElementById('ov-lap-b').textContent = fmtLap(S.lapMetaB.lap_duration);
+    if (S.lapMetaA) {
+      const delta = S.lapMetaB.lap_duration - S.lapMetaA.lap_duration;
+      const el = document.getElementById('ov-delta');
+      document.getElementById('ov-delta-block').style.display = '';
+      el.textContent = (delta >= 0 ? '+' : '') + delta.toFixed(3) + 's';
+      el.className = 'overlay-stat-val delta ' + (delta > 0 ? 'behind' : 'ahead');
+    }
+  } else if (S.driverNumB) {
+    // B selected but not loaded yet — show "Loading…"
+    document.getElementById('ov-b-block').style.display = '';
+    if (!S.lapMetaB) {
+      document.getElementById('ov-lap-b').innerHTML =
+        '<span style="color:var(--text3);font-size:0.7rem">Loading…</span>';
+    }
+  }
+}
+
+// ─── CIRCUIT REVEAL ANIMATION ─────────────────────────────────────────────────
+
+function animateReveal() {
+  const canvas = document.getElementById('circuit');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  if (!S.lapA) return;
+
+  const allData = [...S.lapA, ...(S.lapB || [])];
+  const tf = computeTransform(allData, W, H);
+  S.circuitTransform = tf;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Draw gray base
+  drawTrackLayer(ctx, S.lapA, tf, 14);
+  if (S.lapB) drawTrackLayer(ctx, S.lapB, tf, 14);
+
+  let i = 0;
+  const BATCH = 8;
+
+  function frame() {
+    for (let j = 0; j < BATCH && i < S.lapA.length - 1; j++, i++) {
+      const p0 = S.lapA[i], p1 = S.lapA[i + 1];
+      const color = speedToColor(p1.speed, S.mode, p1);
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      const [ax, ay] = tf.toC(p0.x, p0.y);
+      const [bx, by] = tf.toC(p1.x, p1.y);
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+    if (i < S.lapA.length - 1) {
+      requestAnimationFrame(frame);
+    } else {
+      // Now draw B and finalize
+      if (S.lapB) drawColorLine(ctx, S.lapB, tf, 4, 0.6);
+      // start dot
+      const sp = S.lapA[0];
+      const [sx, sy] = tf.toC(sp.x, sp.y);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6, 0, 2 * Math.PI);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.strokeStyle = '#E8002D'; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ─── CHARTS ───────────────────────────────────────────────────────────────────
+
+function drawChannel(canvasId, dataA, dataB, key, maxVal, colorA, colorB, { fill = true, isBool = false } = {}) {
+  const canvas = document.getElementById(canvasId);
+  const W = canvas.clientWidth || 300;
+  const H = canvas.clientHeight || 60;
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
+
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = '#151515';
+  ctx.lineWidth = 1;
+  [0.25, 0.5, 0.75].forEach(f => {
+    const y = H * f;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  });
+
+  function drawLine(data, color) {
+    if (!data || !data.length) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (fill) {
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      data.forEach((d, i) => {
+        const x = (i / (data.length - 1)) * W;
+        const val = isBool ? (d[key] ? 1 : 0) : Math.min(d[key] / maxVal, 1);
+        const y = H - val * H * 0.9 - 2;
+        i === 0 ? ctx.lineTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fillStyle = color + '18';
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    data.forEach((d, i) => {
+      const x = (i / (data.length - 1)) * W;
+      const val = isBool ? (d[key] ? 1 : 0) : Math.min(d[key] / maxVal, 1);
+      const y = H - val * H * 0.9 - 2;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (dataB) drawLine(dataB, colorB);
+  drawLine(dataA, colorA);
+
+  // Hover line
+  if (S.hoverIdx !== null && dataA && dataA.length) {
+    const x = (S.hoverIdx / (dataA.length - 1)) * W;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, 0); ctx.lineTo(x, H);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function renderCharts() {
+  const colorA = '#E8002D', colorB = '#00D2FF';
+  drawChannel('chart-speed',    S.lapA, S.lapB, 'speed',    320, colorA, colorB);
+  drawChannel('chart-throttle', S.lapA, S.lapB, 'throttle', 100, '#22c55e', '#22c55e88', { fill: true });
+  drawChannel('chart-brake',    S.lapA, S.lapB, 'brake',    1,   '#f59e0b', '#f59e0b88', { fill: true, isBool: false });
+  drawChannel('chart-gear',     S.lapA, S.lapB, 'gear',     8,   '#64C4FF', '#64C4FF88', { fill: false });
+  drawChannel('chart-drs',      S.lapA, S.lapB, 'drs',      14,  '#b847f5', '#b847f588', { fill: true });
+  updateLiveValues(S.hoverIdx);
+}
+
+function resetCharts() {
+  ['chart-speed','chart-throttle','chart-brake','chart-gear','chart-drs'].forEach(id => {
+    const c = document.getElementById(id);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#0a0a0a';
+    ctx.fillRect(0, 0, c.width, c.height);
+  });
+}
+
+function updateLiveValues(idx) {
+  const p = (S.lapA && idx != null) ? S.lapA[idx] : null;
+  document.getElementById('live-speed').textContent    = p ? p.speed + ' km/h' : '—';
+  document.getElementById('live-throttle').textContent = p ? p.throttle + '%' : '—';
+  document.getElementById('live-brake').textContent    = p ? (p.brake > 0 ? 'ON' : 'OFF') : '—';
+  document.getElementById('live-gear').textContent     = p ? 'G' + p.gear : '—';
+  document.getElementById('live-drs').textContent      = p ? (p.drs > 9 ? 'OPEN' : 'CLOSED') : '—';
+}
+
+// ─── LAP COMPARISON ───────────────────────────────────────────────────────────
+
+function renderLapComparison() {
+  const el = document.getElementById('laptime-section');
+  if (!S.lapMetaA && !S.lapMetaB) return;
+
+  const driverA = S.drivers.find(d => d.driver_number == S.driverNumA);
+  const driverB = S.drivers.find(d => d.driver_number == S.driverNumB);
+  const colorA = driverA ? getTeamColor(driverA.team_name) : '#E8002D';
+  const colorB = driverB ? getTeamColor(driverB.team_name) : '#00D2FF';
+
+  let html = '';
+  const faster = S.lapMetaA && S.lapMetaB
+    ? (S.lapMetaA.lap_duration <= S.lapMetaB.lap_duration ? 'A' : 'B') : null;
+
+  if (S.lapMetaA) {
+    const cls = faster === 'A' ? 'laptime-time fastest' : 'laptime-time';
+    html += `<div class="laptime-row">
+      <div class="laptime-driver">
+        <div class="driver-dot" style="background:${colorA}"></div>
+        <div class="laptime-driver-name">${driverA?.name_acronym || 'DRV A'}</div>
+      </div>
+      <div class="${cls}">${fmtLap(S.lapMetaA.lap_duration)}</div>
+    </div>`;
+  }
+  if (S.lapMetaB) {
+    const cls = faster === 'B' ? 'laptime-time fastest' : 'laptime-time';
+    let delta = '';
+    if (S.lapMetaA && S.lapMetaB) {
+      const d = S.lapMetaB.lap_duration - S.lapMetaA.lap_duration;
+      const dcls = d > 0 ? 'laptime-delta behind' : 'laptime-delta ahead';
+      delta = `<div class="${dcls}">${d >= 0 ? '+' : ''}${d.toFixed(3)}s</div>`;
+    }
+    html += `<div class="laptime-row">
+      <div class="laptime-driver">
+        <div class="driver-dot" style="background:${colorB}"></div>
+        <div class="laptime-driver-name">${driverB?.name_acronym || 'DRV B'}</div>
+      </div>
+      ${delta}
+      <div class="${cls}">${fmtLap(S.lapMetaB.lap_duration)}</div>
+    </div>`;
+  }
+  el.innerHTML = html;
+}
+
+function renderSectors() {
+  if (!S.lapMetaA) return;
+  const sec = document.getElementById('sector-section');
+  const grid = document.getElementById('sector-grid');
+  sec.style.display = '';
+
+  const ma = S.lapMetaA, mb = S.lapMetaB;
+  const driverA = S.drivers.find(d => d.driver_number == S.driverNumA);
+  const driverB = S.drivers.find(d => d.driver_number == S.driverNumB);
+
+  let html = `<div></div>
+    <div class="sector-grid-header">S1</div>
+    <div class="sector-grid-header">S2</div>
+    <div class="sector-grid-header">S3</div>`;
+
+  const secs = [
+    [ma?.s1, mb?.s1],
+    [ma?.s2, mb?.s2],
+    [ma?.s3, mb?.s3],
+  ];
+
+  // Driver A row
+  html += `<div class="sector-grid-header" style="color:#E8002D">${driverA?.name_acronym || 'A'}</div>`;
+  secs.forEach(([a, b]) => {
+    const win = a && b ? a <= b : !!a;
+    html += `<div class="sector-val ${a ? (win ? 'win' : 'lose') : 'empty'}">${a ? fmtSec(a) : '—'}</div>`;
+  });
+
+  // Driver B row
+  if (mb) {
+    html += `<div class="sector-grid-header" style="color:#00D2FF">${driverB?.name_acronym || 'B'}</div>`;
+    secs.forEach(([a, b]) => {
+      const win = a && b ? b <= a : !!b;
+      html += `<div class="sector-val ${b ? (win ? 'win' : 'lose') : 'empty'}">${b ? fmtSec(b) : '—'}</div>`;
+    });
+  }
+
+  grid.innerHTML = html;
+}
+
+// ─── SELECTS ─────────────────────────────────────────────────────────────────
+
+function renderSessionSelect() {
+  const sel = document.getElementById('session-sel');
+  sel.innerHTML = S.sessions.map(s =>
+    `<option value="${s.session_key}">${s.country_name} GP ${s.year}</option>`
+  ).join('');
+  sel.value = S.sessions[S.sessions.length - 1]?.session_key;
+}
+
+function renderDriverSelects() {
+  const opts = S.drivers.map(d =>
+    `<option value="${d.driver_number}">${d.name_acronym} — ${d.full_name?.split(' ').pop() || ''}</option>`
+  ).join('');
+  const sa = document.getElementById('driver-a-sel');
+  const sb = document.getElementById('driver-b-sel');
+  sa.innerHTML = sb.innerHTML = opts;
+  sa.disabled = sb.disabled = false;
+}
+
+// ─── INTERACTION ─────────────────────────────────────────────────────────────
+
+function setupCircuitInteraction() {
+  const canvas = document.getElementById('circuit');
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (!S.lapA || !S.circuitTransform) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+    const tf = S.circuitTransform;
+
+    let bestIdx = 0, bestDist = Infinity;
+    // Subsample for performance
+    const step = Math.max(1, Math.floor(S.lapA.length / 500));
+    for (let i = 0; i < S.lapA.length; i += step) {
+      const [px, py] = tf.toC(S.lapA[i].x, S.lapA[i].y);
+      const d = Math.hypot(px - mx, py - my);
+      if (d < bestDist) { bestDist = d; bestIdx = i; }
+    }
+
+    if (bestDist < 25) {
+      S.hoverIdx = bestIdx;
+      showTooltip(e, S.lapA[bestIdx], bestIdx);
+    } else {
+      S.hoverIdx = null;
+      hideTooltip();
+    }
+
+    renderCircuit(true);
+    renderCharts();
+  });
+
+  canvas.addEventListener('mouseleave', () => {
+    S.hoverIdx = null;
+    hideTooltip();
+    renderCircuit(true);
+    renderCharts();
+  });
+}
+
+function showTooltip(e, p, idx) {
+  const tt = document.getElementById('tooltip');
+  const drsOpen = p.drs > 9;
+  let bRow = '';
+  if (S.lapB && S.lapMetaA) {
+    const ratio = idx / (S.lapA.length - 1);
+    const bidx = Math.round(ratio * (S.lapB.length - 1));
+    const bp = S.lapB[bidx];
+    if (bp) {
+      const diff = bp.speed - p.speed;
+      bRow = `<div class="tt-row"><span>B Speed</span><span style="color:#00D2FF">${bp.speed} km/h (${diff >= 0 ? '+' : ''}${diff})</span></div>`;
+    }
+  }
+  tt.innerHTML = `
+    <div class="tt-speed">${p.speed}<span> km/h</span></div>
+    ${bRow}
+    <div class="tt-row"><span>Gear</span><span>${p.gear}</span></div>
+    <div class="tt-row"><span>Throttle</span><span>${p.throttle}%</span></div>
+    <div class="tt-row"><span>Brake</span><span>${p.brake > 0 ? 'ON' : 'off'}</span></div>
+    ${drsOpen ? '<div class="tt-drs">DRS OPEN</div>' : ''}
+  `;
+  tt.style.display = 'block';
+  tt.style.left = (e.pageX + 18) + 'px';
+  tt.style.top = Math.max(10, e.pageY - 20) + 'px';
+}
+
+function hideTooltip() {
+  document.getElementById('tooltip').style.display = 'none';
+}
+
+// ─── MODE TOGGLE ─────────────────────────────────────────────────────────────
+
+function setMode(mode) {
+  S.mode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('mode-' + mode).classList.add('active');
+  renderCircuit();
+}
+
+// ─── REPLAY ───────────────────────────────────────────────────────────────────
+
+let replayAF = null;
+
+function startReplay() {
+  if (!S.lapA) return;
+  if (replayAF) cancelAnimationFrame(replayAF);
+  S.replayProgress = 0;
+  S.replayPlaying = true;
+
+  const T0 = new Date(S.lapA[0].date).getTime();
+  const T1 = new Date(S.lapA[S.lapA.length - 1].date).getTime();
+  const lapMs = T1 - T0;
+  const speed = 4; // 4x realtime
+  let startTs = null;
+
+  const btn = document.getElementById('replay-btn');
+  btn.textContent = '◼ Stop';
+  btn.onclick = stopReplay;
+
+  function frame(now) {
+    if (!startTs) startTs = now;
+    const elapsed = (now - startTs) * speed;
+    S.replayProgress = Math.min(elapsed / lapMs, 1);
+    document.getElementById('replay-fill').style.width = (S.replayProgress * 100) + '%';
+    renderCircuit();
+
+    if (S.replayProgress < 1) {
+      replayAF = requestAnimationFrame(frame);
+    } else {
+      setTimeout(stopReplay, 800);
+    }
+  }
+  replayAF = requestAnimationFrame(frame);
+}
+
+function stopReplay() {
+  if (replayAF) { cancelAnimationFrame(replayAF); replayAF = null; }
+  S.replayProgress = 0;
+  S.replayPlaying = false;
+  document.getElementById('replay-fill').style.width = '0';
+  const btn = document.getElementById('replay-btn');
+  btn.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><polygon points="2,1 9,5 2,9"/></svg> Replay';
+  btn.onclick = startReplay;
+  renderCircuit();
+}
+
+// ─── LOADING STATE ────────────────────────────────────────────────────────────
+
+function setLoading(msg) {
+  const el = document.getElementById('circuit-loading');
+  el.classList.remove('hidden');
+  document.getElementById('loading-text').textContent = msg;
+}
+
+function hideLoading() {
+  document.getElementById('circuit-loading').classList.add('hidden');
+  if (S.lapA) {
+    setTimeout(() => animateReveal(), 50);
+  } else {
+    // Nothing to draw — show helpful message
+    showCircuitError('No GPS data available.\nTry selecting a 2023 or 2024 race.');
+  }
+}
+
+function showCircuitError(msg) {
+  const canvas = document.getElementById('circuit');
+  const panel  = document.getElementById('circuit-panel');
+  const W = panel.clientWidth || 800, H = panel.clientHeight || 600;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0d0d0d';
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw subtle grid
+  ctx.strokeStyle = '#141414'; ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#2a2a2a';
+  ctx.font = 'bold 11px "Geist Mono", monospace';
+  ctx.fillText('NO CIRCUIT DATA', W / 2, H / 2 - 22);
+  ctx.font = '400 11px "Geist Mono", monospace';
+  ctx.fillStyle = '#333';
+  msg.split('\n').forEach((line, i) => ctx.fillText(line, W / 2, H / 2 + i * 18));
+  ctx.fillStyle = '#1e1e1e';
+  ctx.font = '400 10px "Geist Mono", monospace';
+  ctx.fillText('Check DevTools console for details', W / 2, H / 2 + 55);
+}
+
+// ─── EVENT WIRING ─────────────────────────────────────────────────────────────
+
+document.getElementById('year-sel').addEventListener('change', async (e) => {
+  await loadYear(parseInt(e.target.value));
+});
+
+document.getElementById('session-sel').addEventListener('change', async (e) => {
+  const key = parseInt(e.target.value);
+  setLoading('Fetching session data…');
+  document.getElementById('driver-a-sel').disabled = true;
+  document.getElementById('driver-b-sel').disabled = true;
+  await selectSession(key);
+});
+
+document.getElementById('driver-a-sel').addEventListener('change', async (e) => {
+  const num = parseInt(e.target.value);
+  S.driverNumA = num;
+  S.lapA = S.lapMetaA = null;
+  setLoading('Loading Driver A telemetry…');
+  await loadDriverLap(num, 'A');
+  renderAll();
+  hideLoading();
+  animateReveal();
+});
+
+document.getElementById('driver-b-sel').addEventListener('change', async (e) => {
+  const num = parseInt(e.target.value);
+  if (!num) {
+    S.driverNumB = null; S.lapB = S.lapMetaB = null;
+    renderAll();
+    animateReveal();
+    return;
+  }
+  S.driverNumB = num;
+  S.lapB = S.lapMetaB = null;
+  setLoading('Loading Driver B telemetry…');
+  await loadDriverLap(num, 'B');
+  renderAll();
+  hideLoading();
+  animateReveal();
+});
+
+document.getElementById('replay-btn').onclick = startReplay;
+
+// Resize handling
+let resizeTO;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTO);
+  resizeTO = setTimeout(() => renderCircuit(), 100);
+});
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+
+setupCircuitInteraction();
+init();
+</script>
+</body>
+</html>
